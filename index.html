@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bin run</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#12161a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bin run">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+/* Plan: field tool read in full sun. System fonts only (nothing to download), heavy numerals, 56px tap targets, one column. Each machine owns one colour everywhere it appears. */
+:root{--bg:#eef0ec;--surface:#ffffff;--ink:#12161a;--muted:#566068;--line:#cdd3cd;--press:#e1e6e0;--ok:#17663a;--okbg:#dcefe3;--wait:#7a4f00;--waitbg:#f6e7c4;--m-f:#c2410c;--m-v:#0f766e;--m-s:#1d4ed8;--font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101315;--surface:#1a1f22;--ink:#f1f3f2;--muted:#a3adb3;--line:#323b40;--press:#262d31;--ok:#7fd6a2;--okbg:#173524;--wait:#f0c666;--waitbg:#3a2e10;--m-f:#fb923c;--m-v:#2dd4bf;--m-s:#7aa7ff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101315;--surface:#1a1f22;--ink:#f1f3f2;--muted:#a3adb3;--line:#323b40;--press:#262d31;--ok:#7fd6a2;--okbg:#173524;--wait:#f0c666;--waitbg:#3a2e10;--m-f:#fb923c;--m-v:#2dd4bf;--m-s:#7aa7ff;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 var(--font);font-variant-numeric:tabular-nums}
+main{max-width:520px;margin:0 auto;padding:16px 16px 40px;display:flex;flex-direction:column;gap:16px}
+h1,h2,p{margin:0}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--m-s);outline-offset:2px}
+[data-m="f"]{--m:var(--m-f)}[data-m="v"]{--m:var(--m-v)}[data-m="s"]{--m:var(--m-s)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top h1{font-size:22px;font-weight:800;letter-spacing:-.01em}
+.pill{font-size:13px;font-weight:700;padding:5px 10px;border-radius:999px;background:var(--press);color:var(--muted);white-space:nowrap}
+.pill.ok{background:var(--okbg);color:var(--ok)}
+.pill.wait{background:var(--waitbg);color:var(--wait)}
+.day{display:flex;align-items:center;gap:8px}
+.day button{width:48px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:20px;font-weight:700}
+.day button:disabled{opacity:.35;cursor:default}
+.day p{flex:1;text-align:center;font-weight:700;font-size:17px}
+</style>
+<header class="top">
+  <h1>Bin run</h1>
+  <span class="pill" id="sync-pill">Saved on this phone</span>
+</header>
+<nav class="day" aria-label="Day">
+  <button type="button" id="day-prev" aria-label="Previous day">&lsaquo;</button>
+  <p id="day-label">Today</p>
+  <button type="button" id="day-next" aria-label="Next day" disabled>&rsaquo;</button>
+</nav>
+
+<style>
+.sum{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.sum-main{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sum-main b{font-size:44px;line-height:1;font-weight:800;letter-spacing:-.02em}
+.sum-main span{color:var(--muted);font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{border-left:5px solid var(--m);background:var(--bg);border-radius:8px;padding:8px 10px;min-width:0}
+.tile small{display:block;font-size:13px;font-weight:700;color:var(--muted);overflow-wrap:anywhere}
+.tile b{font-size:24px;font-weight:800;line-height:1.15}
+.bt{width:100%;border-collapse:collapse;font-size:15px}
+.bt th,.bt td{padding:7px 4px;text-align:right;border-bottom:1px solid var(--line)}
+.bt th{font-size:12px;font-weight:700;color:var(--muted)}
+.bt th[data-m]{border-bottom:3px solid var(--m)}
+.bt th:first-child,.bt td:first-child{text-align:left;font-weight:800}
+.bt td:last-child{font-weight:800}
+.bt tr:last-child td{border-bottom:0}
+.bt td.zero{color:var(--muted);font-weight:500}
+</style>
+<section class="sum" aria-label="Day totals">
+  <div class="sum-main"><b id="sum-bins">0</b><span id="sum-trips">bins dropped · 0 trips</span></div>
+  <div class="tiles">
+    <div class="tile" data-m="v"><small>Vanuatu</small><b id="sum-v">0</b></div>
+    <div class="tile" data-m="s"><small>Samoa</small><b id="sum-s">0</b></div>
+    <div class="tile" data-m="f"><small>Favco</small><b id="sum-f">0</b></div>
+  </div>
+  <table class="bt" id="block-table" hidden>
+    <thead><tr><th scope="col">Block</th><th scope="col" data-m="v">Vanuatu</th><th scope="col" data-m="s">Samoa</th><th scope="col" data-m="f">Favco</th><th scope="col">Total</th></tr></thead>
+    <tbody id="block-rows"></tbody>
+  </table>
+</section>
+
+<style>
+.form{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:14px}
+.form-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.form h2{font-size:17px;font-weight:800}
+.pips{display:flex;align-items:center;gap:5px}
+.pips i{width:22px;height:22px;border-radius:5px;border:2px solid var(--line);background:transparent}
+.pips i[data-m]{background:var(--m);border-color:var(--m)}
+.pips span{margin-left:6px;font-weight:700;font-size:14px;color:var(--muted)}
+.pips span.over{color:var(--wait)}
+.blk{display:flex;flex-direction:column;gap:6px}
+.lab{font-size:13px;font-weight:700;color:var(--muted)}
+.blocks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.blocks button{min-height:50px;border-radius:10px;border:2px solid var(--line);background:var(--bg);font-weight:800;font-size:18px;padding:4px 6px;overflow-wrap:anywhere}
+.blocks button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.blocks button.other{font-size:15px;font-weight:700;border-style:dashed}
+.blk.need .lab{color:var(--wait)}
+.blk.need .blocks button{border-color:var(--wait)}
+.addblk{display:flex;gap:8px}
+.addblk input{flex:1;min-width:0;font:inherit;font-size:16px;font-weight:700;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;text-transform:uppercase}
+.addblk button{border-radius:10px;border:2px solid var(--ink);background:transparent;font-weight:800;padding:0 14px}
+.rows{display:flex;flex-direction:column;gap:10px}
+.row{display:flex;align-items:center;gap:10px;border-left:6px solid var(--m);padding-left:10px}
+.row .name{flex:1;min-width:0;font-size:19px;font-weight:800;overflow-wrap:anywhere}
+.row .name small{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:56px;height:56px;border-radius:12px;border:2px solid var(--line);background:var(--bg);font-size:30px;font-weight:700;line-height:1}
+.step button.plus{background:var(--m);border-color:var(--m);color:#fff}
+:root[data-theme="dark"] .step button.plus{color:#101315}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .step button.plus{color:#101315}}
+.step button:active{transform:scale(.96)}
+.step button:disabled{opacity:.35}
+.step output{width:38px;text-align:center;font-size:30px;font-weight:800}
+.load{display:flex;flex-direction:column;gap:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;min-width:0;min-height:28px;align-items:center}
+.chip{font-size:14px;font-weight:700;padding:3px 8px;border-radius:6px;border-left:4px solid var(--m);background:var(--bg)}
+.hint{font-size:13px;color:var(--muted);margin-top:-8px}
+.form.editing{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.lines{display:flex;flex-direction:column;gap:6px;min-height:28px}
+.lines em{font-style:normal;font-size:14px;color:var(--muted)}
+.line{display:flex;align-items:center;gap:8px;border-left:4px solid var(--m);background:var(--bg);border-radius:8px;padding:4px 4px 4px 10px}
+.line .lbl{flex:1;min-width:0;font-weight:700;font-size:15px;overflow-wrap:anywhere}
+.line button{width:44px;height:44px;border-radius:10px;border:2px solid var(--line);background:var(--surface);font-size:24px;font-weight:700;line-height:1}
+.line output{width:28px;text-align:center;font-size:20px;font-weight:800}
+.quick{display:flex;flex-direction:column;gap:6px}
+.quick div{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.quick button{min-height:46px;border-radius:10px;border:2px solid var(--m);background:transparent;font-weight:800;font-size:15px;padding:4px 6px;overflow-wrap:anywhere}
+.note{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700;color:var(--muted)}
+.note input{font:inherit;font-size:16px;font-weight:500;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;width:100%}
+.save{min-height:62px;border:0;border-radius:14px;background:var(--ink);color:var(--bg);font-size:20px;font-weight:800}
+.save:disabled{opacity:.35;cursor:default}
+.clear{align-self:center;border:0;background:none;color:var(--muted);font-weight:700;text-decoration:underline;padding:6px 10px}
+</style>
+<section class="form" aria-labelledby="form-h">
+  <div class="form-head">
+    <h2 id="form-h">New drop at pack shed</h2>
+    <div class="pips" id="pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><span id="pips-text">0 of 5</span></div>
+  </div>
+  <div class="blk" id="blk">
+    <p class="lab" id="blk-lab">1. Pick the block the bins came from</p>
+    <div class="blocks" id="blocks" role="group" aria-labelledby="blk-lab">
+      <button type="button" data-block="B55" aria-pressed="false">B55</button>
+      <button type="button" data-block="B60" aria-pressed="false">B60</button>
+      <button type="button" data-block="B61" aria-pressed="false">B61</button>
+      <button type="button" data-block="B50" aria-pressed="false">B50</button>
+      <button type="button" data-block="B51" aria-pressed="false">B51</button>
+      <button type="button" class="other" id="block-other">Other block</button>
+    </div>
+    <div class="addblk" id="block-add" hidden>
+      <input id="block-new" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="Block name" aria-label="New block name">
+      <button type="button" id="block-add-btn">Add block</button>
+    </div>
+  </div>
+  <p class="lab">2. Tap + for each bin from that block</p>
+  <p class="hint">Two blocks on one trip? Pick the next block and keep tapping.</p>
+  <div class="rows">
+    <div class="row" data-m="v">
+      <div class="name">Vanuatu<small>machine 1</small></div>
+      <div class="step"><button type="button" class="minus" data-act="minus" data-k="v" aria-label="One less from Vanuatu">&minus;</button><output id="cnt-v" aria-live="polite">0</output><button type="button" class="plus" data-act="plus" data-k="v" aria-label="One more from Vanuatu">+</button></div>
+    </div>
+    <div class="row" data-m="s">
+      <div class="name">Samoa<small>machine 2</small></div>
+      <div class="step"><button type="button" class="minus" data-act="minus" data-k="s" aria-label="One less from Samoa">&minus;</button><output id="cnt-s" aria-live="polite">0</output><button type="button" class="plus" data-act="plus" data-k="s" aria-label="One more from Samoa">+</button></div>
+    </div>
+    <div class="row" data-m="f">
+      <div class="name">Favco<small>machine 3</small></div>
+      <div class="step"><button type="button" class="minus" data-act="minus" data-k="f" aria-label="One less from Favco">&minus;</button><output id="cnt-f" aria-live="polite">0</output><button type="button" class="plus" data-act="plus" data-k="f" aria-label="One more from Favco">+</button></div>
+    </div>
+  </div>
+  <div class="load">
+    <p class="lab">On this load</p>
+    <div class="lines" id="load-lines"><em>No bins yet</em></div>
+  </div>
+  <div class="quick">
+    <p class="lab" id="quick-lab">Or all 5 bins from one machine</p>
+    <div>
+      <button type="button" data-m="v" data-act="all" data-k="v">5 Vanuatu</button>
+      <button type="button" data-m="s" data-act="all" data-k="s">5 Samoa</button>
+      <button type="button" data-m="f" data-act="all" data-k="f">5 Favco</button>
+    </div>
+  </div>
+  <label class="note" for="note">Note (optional)
+    <input id="note" type="text" maxlength="80" autocomplete="off" placeholder="Row, damaged bin…">
+  </label>
+  <button type="button" class="save" id="save" disabled>Save drop</button>
+  <button type="button" class="clear" id="clear" hidden>Clear this load</button>
+</section>
+
+<style>
+.log{display:flex;flex-direction:column;gap:10px}
+.log h2{font-size:17px;font-weight:800}
+.log ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.log li{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center}
+.log .when{font-weight:800;font-size:17px}
+.log .when small{display:block;font-size:12px;font-weight:700;color:var(--muted)}
+.log .tot{font-size:22px;font-weight:800;text-align:right}
+.log .tot small{font-size:12px;font-weight:700;color:var(--muted)}
+.log .nt{grid-column:2/4;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.log li.editing{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.log .acts{grid-column:1/4;display:flex;justify-content:flex-end;gap:22px;padding-top:4px}
+.log .acts button{border:0;background:none;color:var(--muted);font-size:14px;font-weight:700;text-decoration:underline;padding:8px 0}
+.log .acts .edit{color:var(--ink)}
+.log .del.sure{color:var(--m-f)}
+.empty{color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:12px;padding:14px}
+.copy{min-height:52px;border-radius:12px;border:2px solid var(--ink);background:transparent;font-weight:800;font-size:16px}
+#copy-box{width:100%;min-height:150px;font:14px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.bk{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bk button,.bk label{min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--surface);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;text-align:center;padding:6px 8px;cursor:pointer}
+.bk input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.bk label:focus-within{outline:3px solid var(--m-s);outline-offset:2px}
+.foot{font-size:13px;color:var(--muted)}
+.toast{position:fixed;left:16px;right:16px;bottom:18px;margin:0 auto;max-width:488px;background:var(--ink);color:var(--bg);font-weight:800;text-align:center;padding:14px;border-radius:12px;opacity:0;transform:translateY(12px);transition:opacity .2s,transform .2s;pointer-events:none}
+.toast.on{opacity:1;transform:none}
+</style>
+<section class="log" aria-labelledby="log-h">
+  <h2 id="log-h">Drops</h2>
+  <p class="empty" id="log-empty">No drops saved for this day yet. Pick the block, tap + once for each bin on the load, then Save drop when you unload at the shed. You can edit a drop after saving it.</p>
+  <ol id="log"></ol>
+  <button type="button" class="copy" id="copy">Copy this day's summary</button>
+  <textarea id="copy-box" readonly hidden aria-label="Day summary text"></textarea>
+  <div class="bk">
+    <button type="button" id="backup">Save backup file</button>
+    <label for="restore">Restore from backup file<input type="file" id="restore" accept="application/json,.json"></label>
+  </div>
+  <p class="foot">This app opens and counts with no signal. Every drop is kept on this phone only, the moment you save it. Save a backup file at the end of each day so nothing is lost if the phone or the app is.</p>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</main>
+
+<script>
+(function(){
+  var MACH=[{k:'v',name:'Vanuatu'},{k:'s',name:'Samoa'},{k:'f',name:'Favco'}];
+  var MNAME={v:'Vanuatu',s:'Samoa',f:'Favco'};
+  var BLOCKS=['B55','B60','B61','B50','B51'];
+  var LOAD=5;
+  var LS={drops:'binrun.drops.v1',draft:'binrun.draft.v1',dels:'binrun.deletes.v1',blocks:'binrun.blocks.v1'};
+  var $=function(id){return document.getElementById(id)};
+  var drops=[],dels=[],custom=[],draft={bins:[],note:'',block:'',editId:''};
+  var viewDay=null,followToday=true,storeFail=false,db=null,dbAsked=false,pushing=false,removed={};
+
+  function read(k,f){try{var v=JSON.parse(localStorage.getItem(k));return v==null?f:v}catch(e){return f}}
+  function write(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){storeFail=true;return false}}
+  function int(n){n=Math.floor(Number(n));return n>0&&n<1000?n:0}
+  function blk(b){return String(b==null?'':b).toUpperCase().replace(/[^A-Z0-9 -]/g,'').trim().slice(0,8)}
+  function isM(m){return m==='v'||m==='s'||m==='f'}
+  /* A drop keeps f/v/s totals (as first saved, before blocks existed) and, since blocks were added, bl: one {m,b,n} line per machine and block. */
+  function clean(d){
+    var r={id:String(d.id||'').slice(0,40),t:Number(d.t)||0,f:int(d.f),v:int(d.v),s:int(d.s),note:String(d.note||'').slice(0,80),synced:!!d.synced,bl:null};
+    if(Array.isArray(d.bl)){
+      var bl=[];
+      d.bl.slice(0,60).forEach(function(x){if(x&&isM(x.m)&&int(x.n))bl.push({m:x.m,b:blk(x.b),n:int(x.n)})});
+      if(bl.length){r.bl=bl;r.f=r.v=r.s=0;bl.forEach(function(x){r[x.m]+=x.n})}
+    }
+    return r;
+  }
+  function lines(d){
+    if(d.bl)return d.bl;
+    var out=[];MACH.forEach(function(m){if(d[m.k])out.push({m:m.k,b:'',n:d[m.k]})});return out;
+  }
+  function lineLabel(x){return x.b?MNAME[x.m]+' '+x.b+' × '+x.n:MNAME[x.m]+' × '+x.n+' (no block)'}
+  function groupBins(bins){
+    var out=[],at={};
+    bins.forEach(function(x){var key=x.m+'|'+x.b;if(at[key]==null){at[key]=out.length;out.push({m:x.m,b:x.b,n:0})}out[at[key]].n++});
+    return out;
+  }
+  function normDraft(dr){
+    var d={bins:[],note:'',block:'',editId:''};if(!dr)return d;
+    if(Array.isArray(dr.bins))dr.bins.slice(0,200).forEach(function(x){if(x&&isM(x.m))d.bins.push({m:x.m,b:blk(x.b)})});
+    else MACH.forEach(function(m){for(var i=0;i<int(dr[m.k])&&i<50;i++)d.bins.push({m:m.k,b:''})});
+    d.note=String(dr.note||'').slice(0,80);d.block=blk(dr.block);d.editId=String(dr.editId||'').slice(0,40);return d;
+  }
+  function allBlocks(){var out=BLOCKS.slice();custom.forEach(function(b){if(out.indexOf(b)<0)out.push(b)});return out}
+  /* Before writing, pick up any drop already stored on the phone that this page has not loaded (a failed read, a second tab), so a save never overwrites it. */
+  function persist(){
+    try{
+      var stored=JSON.parse(localStorage.getItem(LS.drops))||[],have={};
+      drops.forEach(function(d){have[d.id]=1});
+      stored.map(clean).forEach(function(d){if(d.id&&d.t&&!have[d.id]&&!removed[d.id]){drops.push(d);have[d.id]=1}});
+    }catch(e){}
+    write(LS.drops,drops);write(LS.dels,dels);
+  }
+  function saveDraft(){write(LS.draft,draft)}
+
+  function pad(n){return n<10?'0'+n:''+n}
+  function dayKey(t){var d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+  function keyDate(k){var p=k.split('-');return new Date(+p[0],+p[1]-1,+p[2],12)}
+  function shiftDay(k,n){var d=keyDate(k);d.setDate(d.getDate()+n);return dayKey(d.getTime())}
+  function timeStr(t){var d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())}
+  function dateStr(k){try{return keyDate(k).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}catch(e){return k}}
+  function total(d){return d.f+d.v+d.s}
+  function dayDrops(k){return drops.filter(function(d){return dayKey(d.t)===k}).sort(function(a,b){return a.t-b.t})}
+  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+  /* The saved drop being changed in the form, if any. */
+  function editing(){
+    if(!draft.editId)return null;
+    var hit=drops.filter(function(x){return x.id===draft.editId})[0];
+    if(!hit)draft.editId='';
+    return hit||null;
+  }
+  function tripNo(d){var list=dayDrops(dayKey(d.t));for(var i=0;i<list.length;i++)if(list[i].id===d.id)return i+1;return list.length}
+  function toForm(){try{document.querySelector('.form').scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}}
+  function chip(x){var c=el('span','chip',lineLabel(x));c.setAttribute('data-m',x.m);return c}
+  /* Totals for a day by block and machine, blocks in list order, then any others, then bins saved without a block. */
+  function byBlock(list){
+    var agg={},order=[];
+    list.forEach(function(d){lines(d).forEach(function(x){if(!agg[x.b]){agg[x.b]={v:0,s:0,f:0};order.push(x.b)}agg[x.b][x.m]+=x.n})});
+    var known=allBlocks(),rank=function(b){if(!b)return 9999;var i=known.indexOf(b);return i<0?5000:i};
+    order.sort(function(a,b){return rank(a)-rank(b)||(a<b?-1:1)});
+    return order.map(function(b){var a=agg[b];return{b:b,v:a.v,s:a.s,f:a.f,n:a.v+a.s+a.f}});
+  }
+
+  function renderPill(){
+    var p=$('sync-pill'),wait=drops.filter(function(d){return!d.synced}).length+dels.length;
+    p.className='pill';
+    if(storeFail){p.textContent='Not saved. Keep this page open';p.classList.add('wait')}
+    else if(!db){p.textContent='Saved on this phone'}
+    else if(wait){p.textContent=wait+' waiting for signal';p.classList.add('wait')}
+    else{p.textContent=drops.length?'Backed up':'Ready';p.classList.add('ok')}
+  }
+
+  function renderBlocks(){
+    var box=$('blocks'),other=$('block-other');
+    box.querySelectorAll('button[data-block]').forEach(function(b){b.remove()});
+    var list=allBlocks();
+    if(draft.block&&list.indexOf(draft.block)<0)list.push(draft.block);
+    list.forEach(function(name){
+      var b=el('button','',name);b.type='button';b.dataset.block=name;
+      b.setAttribute('aria-pressed',name===draft.block?'true':'false');
+      box.insertBefore(b,other);
+    });
+  }
+
+  function renderDraft(){
+    var t=draft.bins.length,cnt={v:0,s:0,f:0};
+    draft.bins.forEach(function(x){cnt[x.m]++});
+    MACH.forEach(function(m){$('cnt-'+m.k).textContent=cnt[m.k]});
+    document.querySelectorAll('[data-act="minus"]').forEach(function(b){b.disabled=cnt[b.dataset.k]<=0});
+    $('pips').querySelectorAll('i').forEach(function(p,i){if(draft.bins[i])p.setAttribute('data-m',draft.bins[i].m);else p.removeAttribute('data-m')});
+    var pt=$('pips-text');
+    pt.textContent=t>LOAD?t+' bins, over the usual '+LOAD:t+' of '+LOAD;
+    pt.className=t>LOAD?'over':'';
+    renderBlocks();
+    var ll=$('load-lines');ll.textContent='';
+    if(t)groupBins(draft.bins).forEach(function(x){
+      var row=el('div','line');row.setAttribute('data-m',x.m);
+      row.appendChild(el('span','lbl',MNAME[x.m]+' · '+(x.b||'no block')));
+      var minus=el('button','','\u2212'),plus=el('button','','+');
+      [minus,plus].forEach(function(bn,i){bn.type='button';bn.dataset.act=i?'line-plus':'line-minus';bn.dataset.lm=x.m;bn.dataset.lb=x.b;bn.setAttribute('aria-label',(i?'One more ':'One less ')+MNAME[x.m]+' '+(x.b||'no block'))});
+      row.appendChild(minus);row.appendChild(el('output','',String(x.n)));row.appendChild(plus);
+      ll.appendChild(row);
+    });
+    else ll.appendChild(el('em','','No bins yet'));
+    var ed=editing();
+    $('form-h').textContent=ed?'Editing trip '+tripNo(ed)+' · '+timeStr(ed.t):'New drop at pack shed';
+    document.querySelector('.form').classList.toggle('editing',!!ed);
+    $('quick-lab').textContent='Or all '+LOAD+' bins from one machine'+(draft.block?', block '+draft.block:'');
+    var s=$('save');s.disabled=t===0;
+    s.textContent=(ed?'Save changes':'Save drop')+(t===0?'':' · '+t+(t===1?' bin':' bins'));
+    $('clear').textContent=ed?'Cancel edit':'Clear this load';
+    $('clear').hidden=!ed&&t===0&&!draft.note;
+    if($('note').value!==draft.note)$('note').value=draft.note;
+  }
+
+  function renderDay(){
+    var today=dayKey(Date.now());
+    if(followToday||!viewDay)viewDay=today;
+    $('day-label').textContent=(viewDay===today?'Today · ':'')+dateStr(viewDay);
+    $('day-next').disabled=viewDay>=today;
+    var list=dayDrops(viewDay),sum={f:0,v:0,s:0};
+    list.forEach(function(d){sum.f+=d.f;sum.v+=d.v;sum.s+=d.s});
+    var bins=sum.f+sum.v+sum.s;
+    $('sum-bins').textContent=bins;
+    $('sum-trips').textContent=(bins===1?'bin':'bins')+' dropped · '+list.length+(list.length===1?' trip':' trips');
+    MACH.forEach(function(m){$('sum-'+m.k).textContent=sum[m.k]});
+    var rows=byBlock(list),tb=$('block-rows');tb.textContent='';
+    $('block-table').hidden=rows.length===0;
+    rows.forEach(function(r){
+      var tr=el('tr');tr.appendChild(el('td','',r.b||'No block'));
+      MACH.forEach(function(m){tr.appendChild(el('td',r[m.k]?'':'zero',String(r[m.k])))});
+      tr.appendChild(el('td','',String(r.n)));tb.appendChild(tr);
+    });
+    var ol=$('log');ol.textContent='';
+    $('log-empty').hidden=list.length>0;
+    for(var i=list.length-1;i>=0;i--){
+      var d=list[i],li=el('li');
+      var when=el('div','when',timeStr(d.t));when.appendChild(el('small','','Trip '+(i+1)));
+      var chips=el('div','chips');
+      lines(d).forEach(function(x){chips.appendChild(chip(x))});
+      var tot=el('div','tot',String(total(d)));tot.appendChild(el('small','',total(d)===1?' bin':' bins'));
+      li.appendChild(when);li.appendChild(chips);li.appendChild(tot);
+      if(d.note)li.appendChild(el('div','nt',d.note));
+      var acts=el('div','acts'),isEd=d.id===draft.editId;
+      if(isEd)li.className='editing';
+      var edit=el('button','edit',isEd?'Editing now':'Edit this drop');edit.type='button';edit.dataset.edit=d.id;
+      var del=el('button','del','Delete this drop');del.type='button';del.dataset.del=d.id;
+      acts.appendChild(edit);acts.appendChild(del);li.appendChild(acts);ol.appendChild(li);
+    }
+  }
+  function render(){renderDraft();renderDay();renderPill()}
+
+  var toastT,needT;
+  function toast(msg){var t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){t.classList.remove('on')},2200)}
+  function needBlock(){
+    var b=$('blk');b.classList.add('need');clearTimeout(needT);needT=setTimeout(function(){b.classList.remove('need')},2500);
+    try{b.scrollIntoView({block:'nearest'})}catch(e){}
+    toast('Pick the block first');
+  }
+
+  function summaryText(k){
+    var list=dayDrops(k),sum={f:0,v:0,s:0};
+    list.forEach(function(d){sum.f+=d.f;sum.v+=d.v;sum.s+=d.s});
+    var out=['Bin run, '+dateStr(k),'Trips: '+list.length+'   Bins: '+(sum.f+sum.v+sum.s)];
+    MACH.forEach(function(m){out.push(m.name+': '+sum[m.k])});
+    var rows=byBlock(list);
+    if(rows.length){
+      out.push('','By block');
+      rows.forEach(function(r){
+        var parts=[];MACH.forEach(function(m){if(r[m.k])parts.push(m.name+' '+r[m.k])});
+        out.push((r.b||'No block')+': '+r.n+'  ('+parts.join(', ')+')');
+      });
+    }
+    out.push('','Drops');
+    list.forEach(function(d,i){
+      out.push((i+1)+'. '+timeStr(d.t)+'  '+lines(d).map(lineLabel).join(', ')+'  ('+total(d)+')'+(d.note?'  '+d.note:''));
+    });
+    return out.join('\n');
+  }
+
+  function addBlock(){
+    var name=blk($('block-new').value);
+    if(!name){toast('Type the block name first');return}
+    if(allBlocks().indexOf(name)<0){custom.push(name);write(LS.blocks,custom)}
+    draft.block=name;saveDraft();
+    $('block-new').value='';$('block-add').hidden=true;
+    renderDraft();toast('Block '+name+' added');
+  }
+
+  document.addEventListener('click',function(e){
+    var b=e.target.closest('button');if(!b)return;
+    var act=b.dataset.act,k=b.dataset.k,i;
+    if(b.dataset.block){draft.block=blk(b.dataset.block);saveDraft();$('blk').classList.remove('need');renderDraft()}
+    else if(b.id==='block-other'){var box=$('block-add');box.hidden=!box.hidden;if(!box.hidden)$('block-new').focus()}
+    else if(b.id==='block-add-btn'){addBlock()}
+    else if(act==='line-plus'){draft.bins.push({m:b.dataset.lm,b:b.dataset.lb});saveDraft();renderDraft()}
+    else if(act==='line-minus'){
+      for(i=draft.bins.length-1;i>=0;i--)if(draft.bins[i].m===b.dataset.lm&&draft.bins[i].b===b.dataset.lb){draft.bins.splice(i,1);break}
+      saveDraft();renderDraft();
+    }
+    else if(b.dataset.edit){
+      var eid=b.dataset.edit,src=drops.filter(function(x){return x.id===eid})[0];
+      if(!src)return;
+      if(draft.editId===eid){toForm();return}
+      if(draft.bins.length&&!draft.editId){toast('Save or clear the current load first');return}
+      var eb=[];lines(src).forEach(function(x){for(var q=0;q<x.n;q++)eb.push({m:x.m,b:x.b})});
+      draft={bins:eb,note:src.note,block:draft.block,editId:eid};saveDraft();render();toForm();
+    }
+    else if(act==='plus'){if(!draft.block){needBlock();return}draft.bins.push({m:k,b:draft.block});saveDraft();renderDraft()}
+    else if(act==='minus'){
+      /* Take off the last bin from this machine, the picked block first. */
+      var at=-1;
+      for(i=draft.bins.length-1;i>=0;i--)if(draft.bins[i].m===k&&draft.bins[i].b===draft.block){at=i;break}
+      if(at<0)for(i=draft.bins.length-1;i>=0;i--)if(draft.bins[i].m===k){at=i;break}
+      if(at>=0)draft.bins.splice(at,1);
+      saveDraft();renderDraft();
+    }
+    else if(act==='all'){
+      if(!draft.block){needBlock();return}
+      draft.bins=[];for(i=0;i<LOAD;i++)draft.bins.push({m:k,b:draft.block});
+      saveDraft();renderDraft();
+    }
+    else if(b.id==='clear'){
+      var was=draft.editId;
+      draft={bins:[],note:'',block:draft.block,editId:''};saveDraft();render();
+      if(was)toast('Edit cancelled. The drop is unchanged');
+    }
+    else if(b.id==='save'){
+      var t=draft.bins.length;if(!t)return;
+      var ed=editing();
+      if(ed){
+        /* Same drop, same time: only its bins and note change, and it is backed up again. */
+        var upd=clean({id:ed.id,t:ed.t,bl:groupBins(draft.bins),note:draft.note.trim(),synced:false});
+        drops=drops.map(function(x){return x.id===ed.id?upd:x});persist();
+        draft={bins:[],note:'',block:draft.block,editId:''};saveDraft();render();
+        toast('Trip '+tripNo(upd)+' updated · '+t+(t===1?' bin':' bins'));
+        push();return;
+      }
+      var now=Date.now();
+      var d=clean({id:now.toString(36)+Math.random().toString(36).slice(2,7),t:now,bl:groupBins(draft.bins),note:draft.note.trim(),synced:false});
+      drops.push(d);persist();
+      draft={bins:[],note:'',block:draft.block,editId:''};saveDraft();
+      followToday=true;render();
+      toast('Trip '+dayDrops(dayKey(now)).length+' saved · '+t+(t===1?' bin':' bins')+' at '+timeStr(now));
+      push();
+    }
+    else if(b.dataset.del){
+      if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent='Tap again to delete';setTimeout(function(){if(b.isConnected){b.classList.remove('sure');b.textContent='Delete this drop'}},3500);return}
+      var id=b.dataset.del,hit=drops.filter(function(x){return x.id===id})[0];
+      drops=drops.filter(function(x){return x.id!==id});removed[id]=1;
+      if(draft.editId===id){draft={bins:[],note:'',block:draft.block,editId:''};saveDraft()}
+      if(hit&&hit.synced&&dels.indexOf(id)<0)dels.push(id);
+      persist();render();toast('Drop deleted');push();
+    }
+    else if(b.id==='day-prev'){followToday=false;viewDay=shiftDay(viewDay,-1);renderDay()}
+    else if(b.id==='day-next'){var n=shiftDay(viewDay,1),td=dayKey(Date.now());viewDay=n>td?td:n;followToday=viewDay===td;renderDay()}
+    else if(b.id==='backup'){
+      var payload=JSON.stringify({app:'binrun',v:1,saved:Date.now(),blocks:custom,drops:drops.map(function(d){return{id:d.id,t:d.t,f:d.f,v:d.v,s:d.s,bl:d.bl||[],note:d.note}})});
+      var fname='bin-run-backup-'+dayKey(Date.now())+'.json',file=null;
+      try{file=new File([payload],fname,{type:'application/json'})}catch(err){}
+      var viaLink=function(){
+        try{var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([payload],{type:'application/json'}));a.download=fname;document.body.appendChild(a);a.click();a.remove();toast('Backup file saved · '+drops.length+' drops')}
+        catch(err){toast('This phone would not save the file')}
+      };
+      if(file&&navigator.canShare&&navigator.canShare({files:[file]}))navigator.share({files:[file],title:'Bin run backup'}).then(function(){toast('Backup shared · '+drops.length+' drops')},function(err){if(!err||err.name!=='AbortError')viaLink()});
+      else viaLink();
+    }
+    else if(b.id==='copy'){
+      var text=summaryText(viewDay),cb=$('copy-box');
+      var fallback=function(){cb.value=text;cb.hidden=false;cb.focus();cb.select();toast('Select the text and copy it')};
+      try{navigator.clipboard.writeText(text).then(function(){toast('Summary copied')},fallback)}catch(err){fallback()}
+    }
+  });
+  $('note').addEventListener('input',function(){draft.note=this.value.slice(0,80);saveDraft();$('clear').hidden=!draft.editId&&draft.bins.length===0&&!draft.note});
+  $('restore').addEventListener('change',function(){
+    var f=this.files&&this.files[0],input=this;if(!f)return;
+    var rd=new FileReader();
+    rd.onerror=function(){toast('Could not read that file')};
+    rd.onload=function(){
+      try{
+        var obj=JSON.parse(rd.result),list=Array.isArray(obj)?obj:obj.drops;
+        if(!Array.isArray(list))throw new Error('no drops');
+        /* Adds drops this phone does not have yet; never changes or removes the ones already here. */
+        var have={},added=0;drops.forEach(function(d){have[d.id]=1});
+        list.slice(0,20000).forEach(function(raw){var d=clean(raw||{});d.synced=false;if(d.id&&d.t&&total(d)&&!have[d.id]){drops.push(d);have[d.id]=1;delete removed[d.id];added++}});
+        if(obj&&Array.isArray(obj.blocks))obj.blocks.slice(0,30).forEach(function(x){x=blk(x);if(x&&allBlocks().indexOf(x)<0)custom.push(x)});
+        write(LS.blocks,custom);persist();render();
+        toast(added?added+(added===1?' drop':' drops')+' restored':'Nothing new in that file');
+      }catch(err){toast('That is not a Bin run backup file')}
+      input.value='';
+    };
+    rd.readAsText(f);
+  });
+  $('block-new').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();addBlock()}});
+
+  /* Backup: each drop is one document in the page's database. The phone copy is the working copy; this only adds a second one when there is signal. */
+  function limit(p,ms){return Promise.race([p,new Promise(function(_,r){setTimeout(function(){r(new Error('timeout'))},ms)})])}
+  async function pull(){
+    if(!db)return;
+    try{
+      var snap=await limit(db.collection('drops').get(),10000),have={},added=0;
+      drops.forEach(function(d){have[d.id]=1});
+      (snap.docs||[]).forEach(function(doc){
+        var raw=doc.data();if(!raw)return;
+        var d=clean({id:raw.id||doc.id,t:raw.t,f:raw.f,v:raw.v,s:raw.s,bl:raw.bl,note:raw.note,synced:true});
+        if(!d.id||!d.t||have[d.id]||dels.indexOf(d.id)>=0)return;
+        drops.push(d);have[d.id]=1;added++;
+      });
+      if(added){persist();render()}
+    }catch(e){}
+  }
+  async function push(){
+    if(!db||pushing||navigator.onLine===false){renderPill();return}
+    pushing=true;
+    var gone=dels.slice();
+    for(var i=0;i<gone.length;i++){
+      try{await limit(db.doc('drops/'+gone[i]).delete(),8000);dels=dels.filter(function(x){return x!==gone[i]});write(LS.dels,dels)}catch(e){}
+    }
+    var todo=drops.filter(function(d){return!d.synced}),failed=false;
+    for(var j=0;j<todo.length;j++){
+      var d=todo[j];
+      try{await limit(db.doc('drops/'+d.id).set({id:d.id,t:d.t,f:d.f,v:d.v,s:d.s,bl:d.bl||[],note:d.note}),8000);d.synced=true;write(LS.drops,drops);renderPill()}catch(e){failed=true;break}
+    }
+    pushing=false;renderPill();
+    if(!failed&&drops.some(function(x){return!x.synced}))setTimeout(push,0);
+  }
+  async function connect(){
+    if(dbAsked)return;dbAsked=true;
+    try{db=await (window.claude&&window.claude.use?window.claude.use('db'):null)}catch(e){db=null}
+    if(db){await pull();push()}
+    renderPill();
+  }
+
+  addEventListener('online',push);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden){renderDay();push()}});
+  setInterval(function(){renderDay();push()},60000);
+  addEventListener('claude:export',function(e){
+    try{
+      var rows=[];
+      drops.slice().sort(function(a,b){return a.t-b.t}).forEach(function(d){
+        lines(d).forEach(function(x){rows.push({Date:dayKey(d.t),Time:timeStr(d.t),Machine:MNAME[x.m],Block:x.b||'No block',Bins:String(x.n),Note:d.note})});
+      });
+      e.detail.setRows('#log',rows);
+    }catch(err){}
+  });
+
+  function start(hot){
+    hot=hot||{};
+    drops=(read(LS.drops,[])||[]).map(clean).filter(function(d){return d.id&&d.t});
+    dels=(read(LS.dels,[])||[]).map(String);
+    custom=[];(read(LS.blocks,[])||[]).slice(0,30).forEach(function(b){b=blk(b);if(b&&custom.indexOf(b)<0&&BLOCKS.indexOf(b)<0)custom.push(b)});
+    var have={};drops.forEach(function(d){have[d.id]=1});
+    var extra=0;
+    if(Array.isArray(hot.drops))hot.drops.map(clean).forEach(function(d){if(d.id&&d.t&&!have[d.id]){drops.push(d);have[d.id]=1;extra++}});
+    draft=normDraft(hot.draft||read(LS.draft,null));
+    if(extra)persist();
+    render();connect();
+  }
+  /* Installed app: keep the files on the phone, and ask the phone not to clear the saved drops. */
+  if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
+  document.addEventListener('click',function ask(){
+    document.removeEventListener('click',ask);
+    try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){})}catch(e){}
+  });
+  var hotApi=window.claude&&window.claude.hot;
+  if(hotApi&&hotApi.snapshot)hotApi.snapshot(function(){return{drops:drops,draft:draft}});
+  if(hotApi&&hotApi.ready)hotApi.ready(start);else start(hotApi&&hotApi.data||{});
+})();
+</script>
+</body>
+</html>
